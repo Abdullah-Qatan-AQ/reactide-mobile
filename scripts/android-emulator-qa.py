@@ -25,9 +25,17 @@ def adb(*args: str, timeout: int = 30, check: bool = True) -> str:
 
 
 def ui_tree() -> ElementTree.Element:
-    adb("shell", "uiautomator", "dump", "/sdcard/reactide-window.xml", timeout=30, check=False)
-    raw = adb("exec-out", "cat", "/sdcard/reactide-window.xml", timeout=15)
-    return ElementTree.fromstring(raw)
+    last_error = "no dump attempted"
+    for attempt in range(5):
+        dump_result = adb("shell", "uiautomator", "dump", "/sdcard/reactide-window.xml", timeout=30, check=False)
+        raw = adb("exec-out", "cat", "/sdcard/reactide-window.xml", timeout=15, check=False)
+        try:
+            return ElementTree.fromstring(raw)
+        except ElementTree.ParseError as error:
+            last_error = f"{error}; dump={dump_result.strip()!r}; content={raw[:240]!r}"
+            if attempt < 4:
+                time.sleep(1)
+    raise RuntimeError(f"UI Automator did not produce valid XML after 5 attempts: {last_error}")
 
 
 def labels(root: ElementTree.Element | None = None) -> list[str]:
