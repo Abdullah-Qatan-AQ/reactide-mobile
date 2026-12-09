@@ -5,6 +5,7 @@ import expo.modules.kotlin.modules.ModuleDefinition
 import expo.modules.kotlin.Promise
 import expo.modules.kotlin.exception.CodedException
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
 import java.io.File
 import java.net.HttpURLConnection
@@ -53,12 +54,14 @@ class TermuxRuntimeModule : Module() {
     AsyncFunction("syncFiles") { files: List<Map<String, String>> ->
       var total = 0
       val seen = mutableSetOf<String>()
+      val seenFolded = mutableSetOf<String>()
       workspace.mkdirs()
       files.forEach { item ->
         val name = item["name"] ?: throw RuntimeInstallException("اسم ملف غير صالح")
         val content = item["content"] ?: throw RuntimeInstallException("محتوى ملف غير صالح")
         require(name.length <= 120 && name.matches(Regex("[A-Za-z0-9_.-]+")) && name != "." && name != "..") { "اسم ملف غير مسموح: $name" }
-        require(seen.add(name.lowercase())) { "اسم ملف مكرر: $name" }
+        require(seenFolded.add(name.lowercase())) { "اسم ملف مكرر: $name" }
+        seen.add(name)
         total += content.toByteArray(Charsets.UTF_8).size
         require(total <= MAX_PROJECT_BYTES) { "حجم ملفات المشروع أكبر من 4 ميغابايت" }
         File(workspace, name).writeText(content, Charsets.UTF_8)
@@ -91,9 +94,11 @@ class TermuxRuntimeModule : Module() {
         val script = prefix.resolve("bin/script")
         val bash = prefix.resolve("bin/bash")
         if (!script.canExecute() || !bash.canExecute()) throw RuntimeInstallException("لم تُجهّز حزم bash وutil-linux بعد")
+        val linker = systemLinker()
+        if (!linker.canExecute()) throw RuntimeInstallException("مشغّل Android linker غير متاح")
         val workDir = cwd?.let { File(it).canonicalFile }?.takeIf { it.isDirectory && it.path.startsWith(context.filesDir.canonicalPath) } ?: workspace
         workDir.mkdirs()
-        val builder = ProcessBuilder(script.absolutePath, "-q", "-e", "-f", "-c", "${bash.absolutePath} --login -i", "/dev/null")
+        val builder = ProcessBuilder(linker.absolutePath, script.absolutePath, "-q", "-e", "-f", "-c", "${linker.absolutePath} ${bash.absolutePath} --login -i", "/dev/null")
           .directory(workDir)
           .redirectErrorStream(true)
         val env = builder.environment()
@@ -102,10 +107,12 @@ class TermuxRuntimeModule : Module() {
         env["HOME"] = File(root, "home").absolutePath
         env["TMPDIR"] = File(root, "tmp").absolutePath
         env["PATH"] = listOf(prefix.resolve("bin"), prefix.resolve("bin/applets"), File("/system/bin"), File("/system/xbin")).joinToString(File.pathSeparator)
+        applySystemProxy(env)
         env["LD_LIBRARY_PATH"] = prefix.resolve("lib").absolutePath
         env["LANG"] = "C.UTF-8"
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
+        env["LD_PRELOAD"] = prefix.resolve("lib/libtermux-exec.so").absolutePath
         env["LINES"] = "24"
         env["COLUMNS"] = "80"
         env["ANDROID_ROOT"] = "/system"
@@ -177,10 +184,13 @@ class TermuxRuntimeModule : Module() {
 
   private val workspace: File get() = File(root, "workspace")
 
+  private fun systemLinker(): File = File("/system/bin", if (android.os.Process.is64Bit()) "linker64" else "linker")
+
   private fun runCommand(command: String, workDir: File): Triple<String, String, Int> {
     workDir.mkdirs()
     File(root, "home").mkdirs(); File(root, "tmp").mkdirs()
-    val process = ProcessBuilder(prefix.resolve("bin/sh").absolutePath, "-lc", command)
+    val linker = systemLinker()
+    val process = ProcessBuilder(linker.absolutePath, prefix.resolve("bin/sh").absolutePath, "-lc", command)
       .directory(workDir)
       .redirectErrorStream(false)
     val env = process.environment()
@@ -189,7 +199,9 @@ class TermuxRuntimeModule : Module() {
     env["HOME"] = File(root, "home").absolutePath
     env["TMPDIR"] = File(root, "tmp").absolutePath
     env["PATH"] = listOf(prefix.resolve("bin"), prefix.resolve("bin/applets"), File("/system/bin"), File("/system/xbin")).joinToString(File.pathSeparator)
+    applySystemProxy(env)
     env["LD_LIBRARY_PATH"] = prefix.resolve("lib").absolutePath
+    env["LD_PRELOAD"] = prefix.resolve("lib/libtermux-exec.so").absolutePath
     env["LANG"] = "C.UTF-8"
     env["TERM"] = "xterm-256color"
     env["COLORTERM"] = "truecolor"
@@ -202,6 +214,22 @@ class TermuxRuntimeModule : Module() {
     val exitCode = child.waitFor()
     outThread.join(); errThread.join()
     return Triple(stdout.toString(), stderr.toString(), exitCode)
+  }
+
+  private fun applySystemProxy(environment: MutableMap<String, String>) {
+    val proxy = try {
+      (context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager)?.defaultProxy
+    } catch (_: Throwable) {
+      null
+    } ?: return
+    val rawHost = proxy.host.trim()
+    if (rawHost.isEmpty() || proxy.port <= 0) return
+    val host = if (rawHost.contains(":") && !rawHost.startsWith("[") && !rawHost.endsWith("]")) "[$rawHost]" else rawHost
+    val endpoint = "http://$host:${proxy.port}"
+    environment["http_proxy"] = endpoint
+    environment["https_proxy"] = endpoint
+    environment["HTTP_PROXY"] = endpoint
+    environment["HTTPS_PROXY"] = endpoint
   }
 
   private fun installBootstrap(): Int {
@@ -232,8 +260,8 @@ class TermuxRuntimeModule : Module() {
       zip.entries().asSequence().forEach { entry ->
         val relative = entry.name.removePrefix("./")
         if (relative == "SYMLINKS.txt" || relative.isEmpty()) return@forEach
-        val target = File(staging, relative).canonicalFile
-        check(target.path.startsWith(staging.canonicalPath + File.separator)) { "مسار Bootstrap غير آمن" }
+        val target = File(newPrefix, relative).canonicalFile
+        check(target.path.startsWith(newPrefix.canonicalPath + File.separator)) { "مسار Bootstrap غير آمن" }
         if (entry.isDirectory) target.mkdirs() else {
           target.parentFile?.mkdirs()
           zip.getInputStream(entry).use { input -> target.outputStream().use { output -> input.copyTo(output) } }
@@ -247,24 +275,49 @@ class TermuxRuntimeModule : Module() {
         zip.getInputStream(links).bufferedReader().useLines { lines -> lines.forEach { line ->
           val parts = line.split("←", limit = 2)
           if (parts.size != 2) return@forEach
-          val link = File(staging, parts[1]).canonicalFile
+          val linkRelative = parts[1].removePrefix("./")
+          val link = File(newPrefix, linkRelative).canonicalFile
+          val stagedPrefix = newPrefix.canonicalFile
+          val stagedPrefixRoot = stagedPrefix.path + File.separator
           val source = File(link.parentFile, parts[0]).canonicalFile
-          val usrRoot = File(staging, PREFIX_DIR).canonicalPath + File.separator
-          if (link.path.startsWith(usrRoot) && source.path.startsWith(usrRoot)) {
-            linksToCreate += parts[1] to source.relativeTo(staging).path
+          val defaultPrefix = File(TERMUX_PREFIX).canonicalFile.path
+          val defaultPrefixRoot = defaultPrefix + File.separator
+          if (!link.path.startsWith(stagedPrefixRoot)) {
+            throw RuntimeInstallException("مسار رابط Bootstrap غير آمن: $linkRelative")
           }
+          val mappedSource = when {
+            source.path == defaultPrefix -> stagedPrefix
+            source.path.startsWith(defaultPrefixRoot) ->
+              File(stagedPrefix, source.path.removePrefix(defaultPrefixRoot)).canonicalFile
+            source.path == stagedPrefix.path || source.path.startsWith(stagedPrefixRoot) -> source
+            else -> throw RuntimeInstallException("هدف رابط Bootstrap خارج بادئة Termux: $linkRelative")
+          }
+          if (mappedSource.path != stagedPrefix.path && !mappedSource.path.startsWith(stagedPrefixRoot)) {
+            throw RuntimeInstallException("هدف رابط Bootstrap غير آمن: $linkRelative")
+          }
+          linksToCreate += linkRelative to mappedSource.relativeTo(stagedPrefix).path
         } }
       }
     }
     root.deleteRecursively(); root.mkdirs()
-    File(staging, PREFIX_DIR).copyRecursively(prefix, overwrite = true)
+    val stagedFilesRoot = File(staging, PREFIX_DIR)
+    stagedFilesRoot.copyRecursively(prefix, overwrite = true)
+    stagedFilesRoot.walkTopDown().forEach { source ->
+      if (!source.isFile || !source.canExecute()) return@forEach
+      val relativePath = source.relativeTo(stagedFilesRoot).path
+      val destination = File(prefix, relativePath)
+      if (!destination.setExecutable(true, false) || !destination.canExecute()) {
+        throw RuntimeInstallException("تعذّر الحفاظ على صلاحية التنفيذ لملف Bootstrap: $relativePath")
+      }
+    }
     linksToCreate.forEach { (linkRelative, sourceRelative) ->
-      val link = File(prefix, linkRelative.removePrefix("$PREFIX_DIR/"))
-      val target = File(prefix, sourceRelative.removePrefix("$PREFIX_DIR/"))
+      val link = File(prefix, linkRelative)
+      val target = File(prefix, sourceRelative)
       link.parentFile?.mkdirs(); link.delete()
       try { android.system.Os.symlink(target.absolutePath, link.absolutePath) }
       catch (_: Throwable) { if (target.isFile) link.writeBytes(target.readBytes()) }
     }
+    check(prefix.resolve("bin/sh").canExecute()) { "Bootstrap الرسمي لم يثبت shell: usr/bin/sh غير موجود أو غير قابل للتنفيذ" }
     File(root, MARKER).writeText("bootstrap=${url.substringAfterLast('/').substringBefore('?')}\ninstalledAt=${System.currentTimeMillis()}\n")
     staging.deleteRecursively()
     return count
