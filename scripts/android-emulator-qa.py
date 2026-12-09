@@ -90,6 +90,16 @@ def wait_for(query: str, timeout: int, *, exact: bool = False) -> ElementTree.El
     raise RuntimeError(f"Timed out waiting for {query!r}. Visible labels: {labels()}")
 
 
+def dismiss_android_fullscreen_tip() -> None:
+    """Dismiss Android's one-time immersive-mode education dialog if present."""
+    root = ui_tree()
+    button = find_node("Got it", root)
+    if button is not None:
+        tap_node(button, "Android fullscreen education dialog")
+        print("Dismissed Android's initial fullscreen education dialog", flush=True)
+        time.sleep(2)
+
+
 def screenshot(name: str) -> None:
     remote = f"/sdcard/{name}"
     adb("shell", "screencap", "-p", remote)
@@ -189,6 +199,7 @@ def main() -> int:
     screenshot("02-imported-files.png")
 
     tap("المعاينة")
+    dismiss_android_fullscreen_tip()
     wait_for("معاينة المشروع", 30)
     try:
         wait_for("ALL_FILES_PREVIEW_OK", 120)
