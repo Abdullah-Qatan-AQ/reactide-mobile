@@ -74,7 +74,7 @@ const SAFE_WORKSPACE_COMMANDS = new Set<SafeWorkspaceCommand>([
 
 export default function HomeScreen() {
   const { user, isAuthenticated, logout } = useAuth({ autoFetch: Platform.OS === "web" });
-  const { colorScheme, setColorScheme } = useThemeContext();
+  const { colorScheme } = useThemeContext();
   // Render a usable local workspace immediately; hydrate persisted data after
   // the first frame instead of blocking the whole screen on AsyncStorage.
   const [project, setProject] = useState<IDEProject>(() => cloneDefaultProject());
@@ -596,7 +596,7 @@ export default function HomeScreen() {
           {view === "terminal" && <TerminalPanel lines={terminalLines} command={terminalCommand} running={terminalRunning} onCommandChange={setTerminalCommand} onRun={runTerminal} onInterrupt={() => { void writeRuntimeShell("\u0003").catch(() => undefined); }} onPreset={setTerminalCommand} packageName={terminalPackage} onPackageNameChange={setTerminalPackage} onInstall={installPackage} authSupported={Platform.OS === "web"} localAvailable={Platform.OS !== "web"} packageRuntimeAvailable={Platform.OS === "web" ? Boolean(isAuthenticated && workspaceStatus?.available) : Boolean(termuxAvailable && termuxInstalled)} localSessionReady={Platform.OS === "web" || termuxShellReady} runtimeInstalling={termuxInstalling || termuxShellConnecting} runtimeStatus={termuxStatus} onRetryRuntime={() => { setTermuxStatus("جارٍ إعادة تهيئة Termux..."); setTermuxRetryKey((key) => key + 1); }} onReconnectShell={() => { setTermuxShellConnecting(true); setTermuxShellRetryKey((key) => key + 1); }} authenticated={Platform.OS === "web" && isAuthenticated} workspaceStatus={workspaceStatus} workspaceError={workspaceError} userName={user?.name} onLogin={handleLogin} onLogout={handleLogout} onRefresh={refreshWorkspaceStatus} />}
           {view === "files" && <FilesPanel files={project.files} activeFile={project.activeFile} onSelect={selectFile} onAdd={openAddFile} onImport={importFiles} onExport={exportFiles} onRename={openRename} onDelete={deleteFile} />}
           {view === "projects" && <ProjectsPanel project={project} externalUrl={project.sourceUrl} onExternalUrlChange={(value) => { setSaved(false); setProject({ ...project, sourceUrl: value }); }} onConnect={() => { setModalValue(project.sourceUrl); setModalKind("source"); }} onOpenUrl={openExternal} githubToken={githubToken} githubViewer={githubViewer} githubRepos={githubRepos} githubBusy={githubBusy} onGithubTokenChange={setGithubToken} onGithubConnect={connectGithub} onGithubDisconnect={disconnectGithub} />}
-          {view === "settings" && <SettingsPanel fontSize={fontSize} onChangeFontSize={setFontSize} onReset={resetProject} colorScheme={colorScheme} onChangeColorScheme={setColorScheme} />}
+          {view === "settings" && <SettingsPanel fontSize={fontSize} onChangeFontSize={setFontSize} onReset={resetProject} />}
           </Suspense>
         </View>
 
