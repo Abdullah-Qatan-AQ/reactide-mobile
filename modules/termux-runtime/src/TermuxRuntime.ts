@@ -72,7 +72,7 @@ export function addRuntimeShellExitListener(listener: (event: TermuxShellExit) =
 
 export async function syncRuntimeFiles(files: { name: string; content: string }[]) {
   if (!native) throw new Error("runtime الأصلي متاح في APK Android فقط.");
-  return native.syncFiles(files);
+  return native.syncFiles(files.map(({ name, content }) => ({ name, content })));
 }
 
 export async function getRuntimeWorkspacePath() {
