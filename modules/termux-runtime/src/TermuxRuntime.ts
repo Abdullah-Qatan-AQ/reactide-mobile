@@ -1,5 +1,5 @@
-import { LegacyEventEmitter, type EventSubscription } from "expo-modules-core";
-import { NativeModules, Platform } from "react-native";
+import { LegacyEventEmitter, requireNativeModule, type EventSubscription } from "expo-modules-core";
+import { Platform } from "react-native";
 
 type NativeRuntime = {
   isInstalled(): Promise<boolean>;
@@ -13,7 +13,15 @@ type NativeRuntime = {
   run(command: string, cwd?: string): Promise<{ stdout: string; stderr: string; exitCode: number }>;
 };
 
-const native = NativeModules.TermuxRuntime as NativeRuntime | undefined;
+// Expo Modules are exposed through ExpoModulesCore, not React Native's legacy NativeModules map.
+const native = (() => {
+  if (Platform.OS !== "android") return undefined;
+  try {
+    return requireNativeModule<NativeRuntime>("TermuxRuntime");
+  } catch {
+    return undefined;
+  }
+})();
 const emitter = native ? new LegacyEventEmitter(native as never) : null;
 
 export type TermuxShellOutput = { text: string };
