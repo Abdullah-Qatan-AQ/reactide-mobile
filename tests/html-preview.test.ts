@@ -98,6 +98,16 @@ describe("buildHtmlPreview", () => {
     expect(html).not.toContain("project docs");
   });
 
+  it("maps bare React and third-party package imports for the browser module runtime", () => {
+    const html = buildHtmlPreview(file("App.jsx", "import React from 'react'; import { Button } from 'some-ui'; export default function App(){return <Button/>}"), [
+      file("App.jsx", "import React from 'react'; import { Button } from 'some-ui'; export default function App(){return <Button/>}"),
+    ]);
+    expect(html).toContain('<script type="importmap">');
+    expect(html).toContain('"react":"https://esm.sh/react@19.2.3"');
+    expect(html).toContain('"react-dom/client":"https://esm.sh/react-dom@19.2.3/client?external=react"');
+    expect(html).toContain('"some-ui":"https://esm.sh/some-ui"');
+  });
+
   it("selects a language-native compiler for Python, TypeScript, and JSX", () => {
     expect(buildHtmlPreview(file("main.py", "print('ok')"), [])).toContain("pyodide");
     expect(buildHtmlPreview(file("main.ts", "const value: number = 1"), [])).toContain("language\":\"TypeScript");

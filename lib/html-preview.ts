@@ -63,7 +63,19 @@ function moduleRunner(modules: IDEFile[], entryName: string, roots: string[] = [
   const serialized = escapeScriptContent(JSON.stringify(Object.fromEntries(modules.map((file) => [file.name, { content: file.content, language: languageForFile(file.name) }]))));
   const rootsJson = JSON.stringify(roots);
   const entryJson = JSON.stringify(entryName);
-  return `<script>window.__previewBabelReady=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://unpkg.com/@babel/standalone/babel.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('تعذر تحميل مترجم Babel من unpkg'));document.head.appendChild(script);setTimeout(()=>reject(new Error('انتهت مهلة تحميل مترجم Babel')),15000);});</script><script type="module">
+  const externalSpecifiers = new Set(["react", "react-dom/client", "react/jsx-runtime"]);
+  for (const file of modules) {
+    for (const match of file.content.matchAll(/(?:from\s*|import\s*\()\s*["']([^"']+)["']/g)) {
+      const specifier = match[1];
+      if (!specifier.startsWith(".") && !specifier.startsWith("/") && !specifier.startsWith("@/")) externalSpecifiers.add(specifier);
+    }
+  }
+  const importMap = Object.fromEntries([...externalSpecifiers].map((specifier) => {
+    const path = specifier === "react" ? "react@19.2.3" : specifier === "react-dom/client" ? "react-dom@19.2.3/client?external=react" : specifier === "react/jsx-runtime" ? "react@19.2.3/jsx-runtime" : specifier;
+    return [specifier, `https://esm.sh/${path}`];
+  }));
+  const importMapJson = escapeScriptContent(JSON.stringify({ imports: importMap }));
+  return `<script type="importmap">${importMapJson}</script><script>window.__previewBabelReady=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='https://unpkg.com/@babel/standalone/babel.min.js';script.onload=resolve;script.onerror=()=>reject(new Error('تعذر تحميل مترجم Babel من unpkg'));document.head.appendChild(script);setTimeout(()=>reject(new Error('انتهت مهلة تحميل مترجم Babel')),15000);});</script><script type="module">
 const files=${serialized};const roots=${rootsJson};const entry=${entryJson};const cache=new Map();const externals=new Map();
 const localSpecifiers=new Set();for(const file of Object.values(files)){for(const match of file.content.matchAll(/(?:from\\s*|import\\s*\\()\\s*["']([^"']+)["']/g)){if(match[1].startsWith('.')||match[1].startsWith('/')||match[1].startsWith('@/'))localSpecifiers.add(match[1]);}}
 const externalNames=new Set(['react','react-dom/client','react/jsx-runtime']);for(const file of Object.values(files)){for(const match of file.content.matchAll(/(?:from\\s*|import\\s*\\()\\s*["']([^"']+)["']/g)){const name=match[1];if(!name.startsWith('.')&&!name.startsWith('/')&&!name.startsWith('@/'))externalNames.add(name);}}
