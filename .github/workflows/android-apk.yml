@@ -10,7 +10,7 @@ jobs:
   build-android-apk:
     name: Build installable debug APK
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -36,7 +36,7 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: 'platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0'
+          packages: 'platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0 emulator system-images;android-35;google_apis;x86_64'
           accept-android-sdk-licenses: true
 
       - name: Install locked dependencies
@@ -79,10 +79,42 @@ jobs:
             exit 1
           }
 
+      - name: Start Android 15 x86_64 emulator
+        run: |
+          printf 'no\n' | avdmanager create avd -n reactide-android15 -k 'system-images;android-35;google_apis;x86_64' --device pixel_2 --force
+          nohup emulator -avd reactide-android15 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -no-metrics > "$RUNNER_TEMP/reactide-emulator.log" 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 180); do
+            booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
+            [ "$booted" = "1" ] && break
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82 || true
+          adb shell settings put global animator_duration_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global window_animation_scale 0
+
+      - name: Install and exercise the app on Android emulator
+        run: |
+          adb install -r android/app/build/outputs/apk/release/app-release.apk
+          adb shell monkey -p space.manus.reactide.t151989929889717 1
+          python3 scripts/android-emulator-qa.py
+
       - name: Upload APK artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: reactide-android-debug-apk
           path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: error
+          if-no-files-found: warn
+          retention-days: 14
+
+      - name: Upload Android emulator QA evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reactide-android-emulator-qa
+          path: android-qa-artifacts/
+          if-no-files-found: warn
           retention-days: 14
