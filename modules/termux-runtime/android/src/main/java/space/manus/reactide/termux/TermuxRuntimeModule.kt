@@ -112,7 +112,7 @@ class TermuxRuntimeModule : Module() {
         env["LANG"] = "C.UTF-8"
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
-        env["LD_PRELOAD"] = prefix.resolve("lib/libtermux-exec.so").absolutePath
+        env["LD_PRELOAD"] = termuxExecPreload().absolutePath
         env["LINES"] = "24"
         env["COLUMNS"] = "80"
         env["ANDROID_ROOT"] = "/system"
@@ -186,6 +186,10 @@ class TermuxRuntimeModule : Module() {
 
   private fun systemLinker(): File = File("/system/bin", if (android.os.Process.is64Bit()) "linker64" else "linker")
 
+  private fun termuxExecPreload(): File = prefix.resolve(
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) "lib/libtermux-exec-linker-ld-preload.so" else "lib/libtermux-exec.so"
+  )
+
   private fun runCommand(command: String, workDir: File): Triple<String, String, Int> {
     workDir.mkdirs()
     File(root, "home").mkdirs(); File(root, "tmp").mkdirs()
@@ -201,7 +205,7 @@ class TermuxRuntimeModule : Module() {
     env["PATH"] = listOf(prefix.resolve("bin"), prefix.resolve("bin/applets"), File("/system/bin"), File("/system/xbin")).joinToString(File.pathSeparator)
     applySystemProxy(env)
     env["LD_LIBRARY_PATH"] = prefix.resolve("lib").absolutePath
-    env["LD_PRELOAD"] = prefix.resolve("lib/libtermux-exec.so").absolutePath
+    env["LD_PRELOAD"] = termuxExecPreload().absolutePath
     env["LANG"] = "C.UTF-8"
     env["TERM"] = "xterm-256color"
     env["COLORTERM"] = "truecolor"
@@ -318,6 +322,9 @@ class TermuxRuntimeModule : Module() {
       catch (_: Throwable) { if (target.isFile) link.writeBytes(target.readBytes()) }
     }
     check(prefix.resolve("bin/sh").canExecute()) { "Bootstrap الرسمي لم يثبت shell: usr/bin/sh غير موجود أو غير قابل للتنفيذ" }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      check(termuxExecPreload().isFile) { "Bootstrap الرسمي لا يحتوي system-linker termux-exec المطلوب على Android 10+" }
+    }
     File(root, MARKER).writeText("bootstrap=${url.substringAfterLast('/').substringBefore('?')}\ninstalledAt=${System.currentTimeMillis()}\n")
     staging.deleteRecursively()
     return count
