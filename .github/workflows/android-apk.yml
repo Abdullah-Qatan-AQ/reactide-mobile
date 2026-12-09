@@ -109,7 +109,9 @@ jobs:
       - name: Rebuild standalone APK for ARM devices
         run: |
           cd android
-          ./gradlew clean --no-daemon
+          # Gradle clean invokes stale CMake clean graphs after deleting generated
+          # codegen JNI directories. Drop only the native build cache instead.
+          rm -rf app/.cxx
           ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
           apk_path=app/build/outputs/apk/release/app-release.apk
           test -s "$apk_path"
