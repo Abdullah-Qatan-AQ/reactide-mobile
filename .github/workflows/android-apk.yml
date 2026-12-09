@@ -104,22 +104,7 @@ jobs:
           emulator-boot-timeout: 600
           emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            set +e
-            adb devices -l > android-qa-artifacts/adb-devices.txt 2>&1
-            adb install -r android/app/build/outputs/apk/release/app-release.apk
-            result=$?
-            if [ "$result" -eq 0 ]; then
-              adb shell monkey -p space.manus.reactide.t151989929889717 1
-              result=$?
-            fi
-            if [ "$result" -eq 0 ]; then
-              python3 scripts/android-emulator-qa.py
-              result=$?
-            fi
-            adb logcat -d > android-qa-artifacts/logcat.txt 2>&1 || true
-            printf 'runner_exit_status=%s\n' "$result" > android-qa-artifacts/status.txt
-            exit "$result"
+          script: bash scripts/run-android-emulator-qa.sh
 
       - name: Rebuild standalone APK for ARM devices
         run: |
