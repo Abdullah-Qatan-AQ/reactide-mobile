@@ -166,6 +166,8 @@ def run_terminal_command(command: str, expected: str, timeout: int = 30) -> None
         root = ui_tree()
         target = next((node for node in root.iter("node") if "اكتب أمر Termux" in node.attrib.get("hint", "")), None)
         if target is None:
+            target = next((node for node in root.iter("node") if node.attrib.get("class", "").endswith("EditText")), None)
+        if target is None:
             raise RuntimeError(f"Could not locate Termux command input. Visible labels: {labels(root)}")
         tap_node(target, "Termux command input")
         encoded = command.replace(" ", "%s")

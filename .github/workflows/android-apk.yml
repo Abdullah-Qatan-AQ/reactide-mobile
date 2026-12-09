@@ -54,7 +54,7 @@ jobs:
           # blocking the actual source checks or APK build.
           pnpm exec expo install --check || echo "::warning::Expo reports package compatibility updates; the locked versions are used for this build."
 
-      - name: Generate the Android native project
+      - name: Generate the Android emulator test project
         run: pnpm exec expo prebuild --platform android --no-install --clean
 
       - name: Use stable Android renderer
@@ -65,15 +65,19 @@ jobs:
           sed -i 's/^newArchEnabled=true$/newArchEnabled=false/' android/gradle.properties
           grep -q '^newArchEnabled=false$' android/gradle.properties
 
-      - name: Assemble installable standalone APK
+      - name: Assemble x86_64 emulator test APK
         run: |
           cd android
           # Debug variants expect a Metro server and omit the JS bundle.
-          # Release is still signed with the debug keystore by build.gradle,
-          # so this remains side-loadable while working fully offline.
-          ./gradlew :app:assembleRelease --no-daemon
+          # Release embeds the JS bundle and uses the debug keystore from
+          # build.gradle, so it can be side-loaded without Metro or EAS.
+          ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=x86_64
           apk_path=app/build/outputs/apk/release/app-release.apk
           test -s "$apk_path"
+          unzip -Z1 "$apk_path" | grep -Eq '^lib/x86_64/' || {
+            echo "The emulator APK is missing its x86_64 native libraries."
+            exit 1
+          }
           unzip -Z1 "$apk_path" | grep -Eq 'assets/.*(bundle|hbc)' || {
             echo "The standalone APK is missing its embedded JavaScript bundle."
             exit 1
@@ -101,13 +105,28 @@ jobs:
           adb shell monkey -p space.manus.reactide.t151989929889717 1
           python3 scripts/android-emulator-qa.py
 
+      - name: Rebuild standalone APK for ARM devices
+        run: |
+          cd android
+          ./gradlew clean --no-daemon
+          ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
+          apk_path=app/build/outputs/apk/release/app-release.apk
+          test -s "$apk_path"
+          unzip -Z1 "$apk_path" | grep -Eq '^lib/arm64-v8a/' || {
+            echo "The production APK is missing its ARM64 native libraries."
+            exit 1
+          }
+          unzip -Z1 "$apk_path" | grep -Eq 'assets/.*(bundle|hbc)' || {
+            echo "The production APK is missing its embedded JavaScript bundle."
+            exit 1
+          }
+
       - name: Upload APK artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: reactide-android-debug-apk
           path: android/app/build/outputs/apk/release/app-release.apk
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
 
       - name: Upload Android emulator QA evidence
