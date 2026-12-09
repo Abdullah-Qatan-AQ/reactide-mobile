@@ -104,6 +104,7 @@ class TermuxRuntimeModule : Module() {
         val env = builder.environment()
         env["TERMUX__PREFIX"] = prefix.absolutePath
         env["TERMUX_APP__DATA_DIR"] = context.applicationInfo.dataDir
+        env["TERMUX_MAIN_PACKAGE_FORMAT"] = "debian"
         env["PREFIX"] = prefix.absolutePath
         env["TERMUX_PREFIX"] = prefix.absolutePath
         env["HOME"] = File(root, "home").absolutePath
@@ -204,6 +205,7 @@ class TermuxRuntimeModule : Module() {
     val env = process.environment()
     env["TERMUX__PREFIX"] = prefix.absolutePath
     env["TERMUX_APP__DATA_DIR"] = context.applicationInfo.dataDir
+    env["TERMUX_MAIN_PACKAGE_FORMAT"] = "debian"
     env["PREFIX"] = prefix.absolutePath
     env["TERMUX_PREFIX"] = prefix.absolutePath
     env["HOME"] = File(root, "home").absolutePath

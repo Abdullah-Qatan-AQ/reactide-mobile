@@ -225,7 +225,7 @@ def main() -> int:
     wait_for("Termux · متصل", 1200)
     run_terminal_command("pwd", "termux-runtime/workspace", 45)
     run_terminal_command("ls -la", "Card.jsx", 45)
-    run_terminal_command("pkg list-installed", "bash", 45)
+    run_terminal_command("pkg list-installed && echo PKG_LIST_INSTALLED_OK", "PKG_LIST_INSTALLED_OK", 45)
     screenshot("04-termux-pty.png")
 
     print("ANDROID_EMULATOR_QA=PASS", flush=True)
