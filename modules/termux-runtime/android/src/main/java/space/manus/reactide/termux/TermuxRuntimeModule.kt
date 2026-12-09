@@ -102,6 +102,8 @@ class TermuxRuntimeModule : Module() {
           .directory(workDir)
           .redirectErrorStream(true)
         val env = builder.environment()
+        env["TERMUX__PREFIX"] = prefix.absolutePath
+        env["TERMUX_APP__DATA_DIR"] = context.applicationInfo.dataDir
         env["PREFIX"] = prefix.absolutePath
         env["TERMUX_PREFIX"] = prefix.absolutePath
         env["HOME"] = File(root, "home").absolutePath
@@ -113,6 +115,8 @@ class TermuxRuntimeModule : Module() {
         env["TERM"] = "xterm-256color"
         env["COLORTERM"] = "truecolor"
         env["LD_PRELOAD"] = termuxExecPreload().absolutePath
+        env["TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE"] = "force"
+        env["ANDROID__BUILD_VERSION_SDK"] = Build.VERSION.SDK_INT.toString()
         env["LINES"] = "24"
         env["COLUMNS"] = "80"
         env["ANDROID_ROOT"] = "/system"
@@ -198,6 +202,8 @@ class TermuxRuntimeModule : Module() {
       .directory(workDir)
       .redirectErrorStream(false)
     val env = process.environment()
+    env["TERMUX__PREFIX"] = prefix.absolutePath
+    env["TERMUX_APP__DATA_DIR"] = context.applicationInfo.dataDir
     env["PREFIX"] = prefix.absolutePath
     env["TERMUX_PREFIX"] = prefix.absolutePath
     env["HOME"] = File(root, "home").absolutePath
@@ -206,6 +212,8 @@ class TermuxRuntimeModule : Module() {
     applySystemProxy(env)
     env["LD_LIBRARY_PATH"] = prefix.resolve("lib").absolutePath
     env["LD_PRELOAD"] = termuxExecPreload().absolutePath
+    env["TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE"] = "force"
+    env["ANDROID__BUILD_VERSION_SDK"] = Build.VERSION.SDK_INT.toString()
     env["LANG"] = "C.UTF-8"
     env["TERM"] = "xterm-256color"
     env["COLORTERM"] = "truecolor"
