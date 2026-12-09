@@ -83,27 +83,43 @@ jobs:
             exit 1
           }
 
-      - name: Start Android 15 x86_64 emulator
+      - name: Enable KVM for Android emulator
         run: |
-          printf 'no\n' | avdmanager create avd -n reactide-android15 -k 'system-images;android-35;google_apis;x86_64' --device pixel_2 --force
-          nohup emulator -avd reactide-android15 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -camera-back none -no-metrics > "$RUNNER_TEMP/reactide-emulator.log" 2>&1 &
-          adb wait-for-device
-          for attempt in $(seq 1 180); do
-            booted=$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')
-            [ "$booted" = "1" ] && break
-            sleep 5
-          done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
-          adb shell input keyevent 82 || true
-          adb shell settings put global animator_duration_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global window_animation_scale 0
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
 
-      - name: Install and exercise the app on Android emulator
+      - name: Prepare Android QA evidence
         run: |
-          adb install -r android/app/build/outputs/apk/release/app-release.apk
-          adb shell monkey -p space.manus.reactide.t151989929889717 1
-          python3 scripts/android-emulator-qa.py
+          mkdir -p android-qa-artifacts
+          printf 'Emulator boot pending\n' > android-qa-artifacts/status.txt
+
+      - name: Install and exercise the app on Android 15 x86_64
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_2
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-snapshot -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set +e
+            adb devices -l > android-qa-artifacts/adb-devices.txt 2>&1
+            adb install -r android/app/build/outputs/apk/release/app-release.apk
+            result=$?
+            if [ "$result" -eq 0 ]; then
+              adb shell monkey -p space.manus.reactide.t151989929889717 1
+              result=$?
+            fi
+            if [ "$result" -eq 0 ]; then
+              python3 scripts/android-emulator-qa.py
+              result=$?
+            fi
+            adb logcat -d > android-qa-artifacts/logcat.txt 2>&1 || true
+            printf 'runner_exit_status=%s\n' "$result" > android-qa-artifacts/status.txt
+            exit "$result"
 
       - name: Rebuild standalone APK for ARM devices
         run: |
