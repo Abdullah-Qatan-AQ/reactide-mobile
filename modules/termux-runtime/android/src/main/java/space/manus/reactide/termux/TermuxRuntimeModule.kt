@@ -343,8 +343,23 @@ class TermuxRuntimeModule : Module() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       check(termuxExecPreload().isFile) { "Bootstrap الرسمي لا يحتوي system-linker termux-exec المطلوب على Android 10+" }
     }
-    listOf("etc/apt/apt.conf.d", "etc/apt/sources.list.d", "var/cache/apt/archives/partial", "var/lib/apt/lists/partial")
+    listOf(
+      "etc/apt/apt.conf.d", "etc/apt/sources.list.d", "etc/alternatives",
+      "var/cache/apt/archives/partial", "var/lib/apt/lists/partial",
+      "var/lib/dpkg/alternatives", "var/log"
+    )
       .forEach { File(prefix, it).mkdirs() }
+    val nanoPostinst = prefix.resolve("var/lib/dpkg/info/nano.postinst")
+    if (nanoPostinst.isFile) {
+      val script = nanoPostinst.readText(Charsets.UTF_8)
+      val installCommand = "update-alternatives --install"
+      if (script.contains(installCommand)) {
+        val alternativesOptions = "update-alternatives --log '${prefix.absolutePath}/var/log/alternatives.log' " +
+          "--admindir '${prefix.absolutePath}/var/lib/dpkg/alternatives' " +
+          "--altdir '${prefix.absolutePath}/etc/alternatives' --install"
+        nanoPostinst.writeText(script.replace(installCommand, alternativesOptions), Charsets.UTF_8)
+      }
+    }
     val secondStage = prefix.resolve("etc/termux/bootstrap/termux-bootstrap-second-stage.sh")
     check(secondStage.isFile) { "Bootstrap الرسمي لا يحتوي سكربت المرحلة الثانية" }
     val stageResult = runCommand("bash '${secondStage.absolutePath}'", workspace)
