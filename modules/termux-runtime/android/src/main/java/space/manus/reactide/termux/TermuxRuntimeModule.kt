@@ -108,6 +108,7 @@ class TermuxRuntimeModule : Module() {
         env["TERMUX_APP_PACKAGE_VARIANT"] = "apt-android-7"
         env["TERMUX_PACKAGE_MANAGER"] = "apt"
         env["TERMUX_MAIN_PACKAGE_FORMAT"] = "debian"
+        env["APT_CONFIG"] = aptConfigFile().absolutePath
         env["PREFIX"] = prefix.absolutePath
         env["TERMUX_PREFIX"] = prefix.absolutePath
         env["HOME"] = File(root, "home").absolutePath
@@ -192,6 +193,7 @@ class TermuxRuntimeModule : Module() {
   }
 
   private val workspace: File get() = File(root, "workspace")
+  private fun aptConfigFile(): File = File(root, "termux-apt.conf")
 
   private fun systemLinker(): File = File("/system/bin", if (android.os.Process.is64Bit()) "linker64" else "linker")
 
@@ -213,6 +215,7 @@ class TermuxRuntimeModule : Module() {
     env["TERMUX_APP_PACKAGE_VARIANT"] = "apt-android-7"
     env["TERMUX_PACKAGE_MANAGER"] = "apt"
     env["TERMUX_MAIN_PACKAGE_FORMAT"] = "debian"
+    env["APT_CONFIG"] = aptConfigFile().absolutePath
     env["PREFIX"] = prefix.absolutePath
     env["TERMUX_PREFIX"] = prefix.absolutePath
     env["HOME"] = File(root, "home").absolutePath
@@ -349,6 +352,27 @@ class TermuxRuntimeModule : Module() {
       "var/lib/dpkg/alternatives", "var/log"
     )
       .forEach { File(prefix, it).mkdirs() }
+    val aptPrefix = prefix.absolutePath.replace("\\", "\\\\").replace("\"", "\\\"")
+    aptConfigFile().writeText(
+      """
+      Dir "/";
+      Dir::Etc "$aptPrefix/etc/apt";
+      Dir::Etc::Main "$aptPrefix/etc/apt/apt.conf";
+      Dir::Etc::Parts "$aptPrefix/etc/apt/apt.conf.d";
+      Dir::Etc::sourcelist "$aptPrefix/etc/apt/sources.list";
+      Dir::Etc::sourceparts "$aptPrefix/etc/apt/sources.list.d";
+      Dir::State "$aptPrefix/var/lib/apt";
+      Dir::State::status "$aptPrefix/var/lib/dpkg/status";
+      Dir::State::lists "$aptPrefix/var/lib/apt/lists";
+      Dir::Cache "$aptPrefix/var/cache/apt";
+      Dir::Cache::archives "$aptPrefix/var/cache/apt/archives";
+      Dir::Log "$aptPrefix/var/log/apt";
+      Dir::Bin::dpkg "$aptPrefix/bin/dpkg";
+      DPkg::Path "$aptPrefix/bin";
+      """.trimIndent() + "\n",
+      Charsets.UTF_8
+    )
+    File(prefix, "var/log/apt").mkdirs()
     val nanoPostinst = prefix.resolve("var/lib/dpkg/info/nano.postinst")
     if (nanoPostinst.isFile) {
       val script = nanoPostinst.readText(Charsets.UTF_8)
