@@ -104,6 +104,9 @@ class TermuxRuntimeModule : Module() {
         val env = builder.environment()
         env["TERMUX__PREFIX"] = prefix.absolutePath
         env["TERMUX_APP__DATA_DIR"] = context.applicationInfo.dataDir
+        env["TERMUX_APP_PACKAGE_MANAGER"] = "apt"
+        env["TERMUX_APP_PACKAGE_VARIANT"] = "apt-android-7"
+        env["TERMUX_PACKAGE_MANAGER"] = "apt"
         env["TERMUX_MAIN_PACKAGE_FORMAT"] = "debian"
         env["PREFIX"] = prefix.absolutePath
         env["TERMUX_PREFIX"] = prefix.absolutePath
@@ -118,6 +121,7 @@ class TermuxRuntimeModule : Module() {
         env["LD_PRELOAD"] = termuxExecPreload().absolutePath
         env["TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE"] = "force"
         env["ANDROID__BUILD_VERSION_SDK"] = Build.VERSION.SDK_INT.toString()
+        env["TERMUX__UID"] = android.os.Process.myUid().toString()
         env["LINES"] = "24"
         env["COLUMNS"] = "80"
         env["ANDROID_ROOT"] = "/system"
@@ -205,6 +209,9 @@ class TermuxRuntimeModule : Module() {
     val env = process.environment()
     env["TERMUX__PREFIX"] = prefix.absolutePath
     env["TERMUX_APP__DATA_DIR"] = context.applicationInfo.dataDir
+    env["TERMUX_APP_PACKAGE_MANAGER"] = "apt"
+    env["TERMUX_APP_PACKAGE_VARIANT"] = "apt-android-7"
+    env["TERMUX_PACKAGE_MANAGER"] = "apt"
     env["TERMUX_MAIN_PACKAGE_FORMAT"] = "debian"
     env["PREFIX"] = prefix.absolutePath
     env["TERMUX_PREFIX"] = prefix.absolutePath
@@ -216,6 +223,7 @@ class TermuxRuntimeModule : Module() {
     env["LD_PRELOAD"] = termuxExecPreload().absolutePath
     env["TERMUX_EXEC__SYSTEM_LINKER_EXEC__MODE"] = "force"
     env["ANDROID__BUILD_VERSION_SDK"] = Build.VERSION.SDK_INT.toString()
+    env["TERMUX__UID"] = android.os.Process.myUid().toString()
     env["LANG"] = "C.UTF-8"
     env["TERM"] = "xterm-256color"
     env["COLORTERM"] = "truecolor"
@@ -334,6 +342,19 @@ class TermuxRuntimeModule : Module() {
     check(prefix.resolve("bin/sh").canExecute()) { "Bootstrap الرسمي لم يثبت shell: usr/bin/sh غير موجود أو غير قابل للتنفيذ" }
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       check(termuxExecPreload().isFile) { "Bootstrap الرسمي لا يحتوي system-linker termux-exec المطلوب على Android 10+" }
+    }
+    listOf("etc/apt/apt.conf.d", "etc/apt/sources.list.d", "var/cache/apt/archives/partial", "var/lib/apt/lists/partial")
+      .forEach { File(prefix, it).mkdirs() }
+    val secondStage = prefix.resolve("etc/termux/bootstrap/termux-bootstrap-second-stage.sh")
+    check(secondStage.isFile) { "Bootstrap الرسمي لا يحتوي سكربت المرحلة الثانية" }
+    val stageResult = runCommand("bash '${secondStage.absolutePath}'", workspace)
+    if (stageResult.third != 0) {
+      throw RuntimeInstallException(
+        "فشلت تهيئة Bootstrap الرسمية (second-stage exit ${stageResult.third}): ${(stageResult.second + "\n" + stageResult.first).takeLast(2400)}"
+      )
+    }
+    check(prefix.resolve("etc/termux/bootstrap/termux-bootstrap-second-stage.sh.lock").exists()) {
+      "انتهى سكربت Bootstrap دون إنشاء علامة إكمال المرحلة الثانية"
     }
     File(root, MARKER).writeText("bootstrap=${url.substringAfterLast('/').substringBefore('?')}\ninstalledAt=${System.currentTimeMillis()}\n")
     staging.deleteRecursively()

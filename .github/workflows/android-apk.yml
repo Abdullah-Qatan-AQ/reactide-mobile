@@ -115,8 +115,13 @@ jobs:
           ./gradlew :app:assembleRelease --no-daemon -PreactNativeArchitectures=armeabi-v7a,arm64-v8a
           apk_path=app/build/outputs/apk/release/app-release.apk
           test -s "$apk_path"
+          unzip -t "$apk_path"
           unzip -Z1 "$apk_path" | grep -Eq '^lib/arm64-v8a/' || {
             echo "The production APK is missing its ARM64 native libraries."
+            exit 1
+          }
+          unzip -Z1 "$apk_path" | grep -Eq '^lib/armeabi-v7a/' || {
+            echo "The production APK is missing its ARMv7 native libraries."
             exit 1
           }
           unzip -Z1 "$apk_path" | grep -Eq 'assets/.*(bundle|hbc)' || {
