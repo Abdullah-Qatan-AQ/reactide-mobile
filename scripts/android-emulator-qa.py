@@ -108,6 +108,25 @@ def dismiss_android_fullscreen_tip() -> None:
         time.sleep(2)
 
 
+def wait_for_app_launch(timeout: int) -> None:
+    """Wait for the app while allowing Android to recover from a transient launcher ANR."""
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        root = ui_tree()
+        if find_node("React IDE", root) is not None:
+            print("Observed React IDE after Android launch", flush=True)
+            return
+        if find_node("Pixel Launcher isn't responding", root) is not None:
+            button = find_node("Wait", root)
+            if button is not None:
+                tap_node(button, "Android launcher ANR wait")
+                print("Asked Android to keep waiting for its launcher", flush=True)
+                time.sleep(5)
+                continue
+        time.sleep(2)
+    raise RuntimeError(f"Timed out launching React IDE. Visible labels: {labels()}")
+
+
 def screenshot(name: str) -> None:
     remote = f"/sdcard/{name}"
     adb("shell", "screencap", "-p", remote)
@@ -198,7 +217,7 @@ def run_terminal_command(command: str, expected: str, timeout: int = 30) -> None
 
 
 def main() -> int:
-    wait_for("React IDE", 120)
+    wait_for_app_launch(180)
     screenshot("01-app-start.png")
 
     bundle = ARTIFACTS / "reactide-qa.reactide.json"
