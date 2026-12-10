@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import subprocess
 import sys
 import time
@@ -207,7 +208,7 @@ def run_terminal_command(command: str, expected: str, timeout: int = 30) -> None
         if target is None:
             raise RuntimeError(f"Could not locate Termux command input. Visible labels: {labels(root)}")
         tap_node(target, "Termux command input")
-        encoded = command.replace(" ", "%s")
+        encoded = shlex.quote(command.replace(" ", "%s"))
         adb("shell", "input", "text", encoded)
         adb("shell", "input", "keyevent", "66")
     if command in {"pwd", "ls -la"}:
